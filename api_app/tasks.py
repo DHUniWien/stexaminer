@@ -21,13 +21,20 @@ from . models import Calc
 from . models import Results
 
 from django.db import connection, connections
+from . utils import cleanup_tempfilesanddirs
 
 from celery import Celery, Task, shared_task
+from celery.schedules import crontab
 from  idp3_async_api_djproj.celery import celery_app
 app = Celery('tasks')
 
 logging.basicConfig(level=logging.DEBUG, filename='/home/idp/logs/task.log', format='%(asctime)s-%(levelname)s-%(message)s')
 
+
+@shared_task
+def cleanup():
+	logging.info ('######## starting scheduled cleanup task ##########')
+	cleanup_tempfilesanddirs()
 
 @shared_task	
 def calc_run_error(*args, run_id=None, return_host=None, return_path=None):	
@@ -82,7 +89,7 @@ def calc_run_error(*args, run_id=None, return_host=None, return_path=None):
 		}
 	
 
-	if ((return_host!=None) & (return_path!=None)):  ### for later usage, if these 2 parameters are provided with the request
+	if ((return_host!=None) & (return_path!=None)):
 
 		# Does the return host have a schema defined?
 		targeturl = return_host + return_path
@@ -192,15 +199,6 @@ def flex_parse(data):
     return data
 
 
-def remove_temp_files(directory_name):
-	for file_name in os.listdir(directory_name):
-		pathed_file = directory_name + file_name
-		if ".idp" in file_name:			### *.idp script files
-			os.remove(pathed_file)
-		elif (file_name == "json.lua"):
-			os.remove(pathed_file)	
-
-
 class MyCalcTask(Task):
 	def __init__(self, **kwargs):
 		self.data = kwargs.pop('d', None)
@@ -212,14 +210,12 @@ class MyCalcTask(Task):
 		self.__init__(**kwargs)
 		self.uniq_id = utils.id_generator()					### e.g.: 'EPTUKTXQ'
 		infilename = str(self.run_id) + "_indata.json" 
-		results_dir = os.path.dirname("/home/idp/results")
+		result_path = "/home/idp/files/"
 		script_dir = "/home/idp/idp_scripts/" 
 		unique_dir =  datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + self.uniq_id	### e.g.: '20230116-171934-EPTUKTXQ'
-		working_dir = os.path.join(results_dir, unique_dir, "")   ### the last path component is empty, hence a directory separator ('/') will 
-																   ### be put at the end along with the concatenated value												
-		os.mkdir(working_dir)
+		working_dir = os.path.join(result_path, unique_dir)
+		os.makedirs(working_dir)
 		os.chdir(working_dir)
-
 		infilepath = os.path.join(working_dir, infilename)
 
 		### copy idp scripts and lua file to working dir for temporary usage
@@ -227,7 +223,7 @@ class MyCalcTask(Task):
 		for file_name in os.listdir(script_dir):
 			# construct full file path
 			source = script_dir + file_name
-			destination = working_dir + file_name
+			destination = working_dir
 			# copy only files
 			if os.path.isfile(source):
 				shutil.copy(source, destination)
@@ -288,7 +284,6 @@ class MyCalcTask(Task):
 			ci.error_msg = res.stderr
 			ci.save(update_fields=['calc_status', 'error_msg', 'calc_end', 'finished'])
 			logging.error(answer)
-			#remove_temp_files(working_dir)  ### better keep them for a while for debugging
 			raise Exception (answer)    ### sets the status of the MyCalcTask()-result [see execute_calc.py] to "FAILURE"
 
 		if res.stdout.strip() == "" and res.stderr.strip() == "":
@@ -296,9 +291,7 @@ class MyCalcTask(Task):
 
 		if ((res.stderr == "") or match_warn or (res.stdout != "")):
 			answer = res.stdout
-			#print (f"original Task result type is: type({answer})")
-			logging.info(f"original Task result for run_id {self.run_id}: {answer}")
-			#print("original Task result for %s: %s", self.run_id, answer)
+			#logging.info(f"original Task result for run_id {self.run_id}: {answer}")
 			parsed_answer = flex_parse(answer)
 
             ### store each grouping pair together with the stemmastring in a distinct database record:
@@ -315,8 +308,7 @@ class MyCalcTask(Task):
 			except Exception as e:
 				logging.error(f"Error storing results for run_id {self.run_id}: {e}. Answer will not be cached.")
 
-			logging.info(f"parsed Task result for run_id {self.run_id}: {parsed_answer}")
-			#print("parsed Task result for %s: %s", self.run_id, parsed_answer)
+			#logging.info(f"parsed Task result for run_id {self.run_id}: {parsed_answer}")
 			ci.calc_status = settings.STATUS_CODES['finished']	
 			res_file = str(self.run_id) + "_result.json"	
 			ci.result_path = os.path.join (working_dir, res_file)   ### maybe, later not needed, since results are stored in DB
@@ -326,13 +318,7 @@ class MyCalcTask(Task):
 				ci.save(update_fields=['warning_msg'])
 				logging.warning(res.stderr)
 			with open(ci.result_path, "w") as fp:
-				###json.dump(res.stdout, fp)
 				json.dump(parsed_answer, fp)
-
-			### remove temporary script files; 
-			### keep unique working_dir with in_data.json + result.json file; may be removed later as well since results are stored in database
-			#remove_temp_files(working_dir)
-			### ToCheck: remove input files?
 
 			return(parsed_answer)
 	

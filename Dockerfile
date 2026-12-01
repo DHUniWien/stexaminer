@@ -30,12 +30,11 @@ COPY idp3-3.7.1_LinuxBinaries/usr /usr
 #   set modified-date of this config file to fix XSB build error within idp3-binaries
 RUN touch -t 201711081452 /usr/local/bin/xsb-3.7.0/config/x86_64-unknown-linux-gnu/lib/xsb_configuration.P
 
-#============ create the log directory and set owner ===============
-RUN mkdir /home/idp/logs 
+#============ create the log and files directory and set owner ===============
+RUN mkdir /home/idp/logs
+RUN mkdir /home/idp/files
 WORKDIR /home/idp/
 RUN chown -R idp:idp .
-### the idp calculations will be started from this directory:
-#WORKDIR /home/idp/idp_scripts
 ### set read + execute right for the idp-scripts:
 RUN chmod 555 ./idp_scripts/*.idp
 

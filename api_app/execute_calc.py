@@ -4,10 +4,8 @@ from celery.exceptions import TimeoutError as CeleryTimeoutError
 from celery.result import AsyncResult
 from celery import signature
 import logging
-from time import sleep
 from . settings import WAIT_FOR_IDPRESULT
 from . models import Calc
-from . import settings
 
 #logging.basicConfig(level=logging.INFO, filename='/home/idp/logs/executeCalc.log', filemode='a', format='%(asctime)s-%(levelname)s-%(message)s')
 
@@ -29,8 +27,6 @@ def run_add(a,b):
 
 def run_calc(**kwargs): 
     ### kwargs filled in views.py: d=data, c=req_calcType, obj_id=calc_id, h=return_host, p=return_path
-    ### So far return_path and return_host are not yet received from stemmaweb, but they are prepared here
-    ### in idp for later possible usage
     
     run_id = kwargs['obj_id']
     return_path = kwargs['p']
@@ -47,7 +43,7 @@ def run_calc(**kwargs):
 
     a_synced_res = None
     try:
-        a_synced_res = res.get(timeout=settings.WAIT_FOR_IDPRESULT, propagate=False)  ### wait for the result of the task for a maximum time
+        a_synced_res = res.get(timeout=WAIT_FOR_IDPRESULT, propagate=False)  ### wait for the result of the task for a maximum time
     except CeleryTimeoutError:
         pass
 

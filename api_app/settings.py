@@ -14,3 +14,7 @@ STATUS_CODES = {
 
 ''' give idp additional time [in seconds] to finish the calculation before we answer the requester '''
 WAIT_FOR_IDPRESULT = 2
+
+# number of days the inputs & results shall be kept as files
+# used to prevent filling the file system
+KEEP_INPUTSANDRESULTS_DAYS = 5
