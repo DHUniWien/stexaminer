@@ -5,8 +5,9 @@ import os
 import string
 import random
 import logging
-
-from django.conf import settings
+import time
+import shutil
+from . settings import KEEP_INPUTSANDRESULTS_DAYS
 from django.template.defaultfilters import slugify
 from django.shortcuts import get_object_or_404
 
@@ -22,6 +23,53 @@ def id_generator(size=8, chars=string.ascii_uppercase + string.digits):
 		Returns random string.
 	'''
 	return ''.join(random.choice(chars) for x in range(size))
+
+def cleanup_tempfilesanddirs():
+    """ intended to remove script files as well as input and result data files and directories 
+        in /home/idp/files/ folder which are older than KEEP_INPUTSANDRESULTS_DAYS 
+        Temporary folders contain: 
+        - input data file: *_indata.json    (where * represents the run-id)
+        - result file: *_result.json		(where * represents the run-id)
+        - calculation scripts (*.idp, json.lua)
+        e.g.:
+        .
+		├── 20261117-101221-6FAHLR3E
+		   ├── 1_indata.json
+		   ├── 1_result.json
+		   ├── findClasses.idp
+		   ├── findGroupings.idp
+		   ├── findSources.idp
+		   ├── json.lua
+		   ├── main.idp
+		   ├── main_divbyzero.idp
+		   ├── main_intentional-error.idp
+		   └── readData.idp
+
+    """
+    logger = logging.getLogger("api_app.execute_calc")
+    directory = "/home/idp/files"
+    retention_seconds = int(KEEP_INPUTSANDRESULTS_DAYS) * 24 * 60 * 60
+
+    # add 3 days for quickly testing the cleanup (and set settings.py/KEEP_INPUTSANDRESULTS_DAYS = 1):
+    #reference_time = time.time() + 3 * 24 * 60 * 60
+    reference_time = time.time()	### = NOW as Unix timestamp in seconds
+    cutoff = reference_time - retention_seconds
+
+    logger.info("############## RUNNING cleanup_tempfilesanddirs() #############")
+    try:
+        with os.scandir(directory) as entries:
+            for entry in entries:
+                try:
+                    if not entry.is_dir(follow_symlinks=False):
+                        continue
+                    if entry.stat(follow_symlinks=False).st_mtime <= cutoff:
+                        shutil.rmtree(entry.path)
+                        logger.info("successfully deleted: %s", entry.path)
+                except OSError:
+                    logger.exception("failed to cleanup this directory: %s", entry.path)
+    except OSError:
+        logger.exception("Working directory could not be read: %s", directory)
+
 
 """
 

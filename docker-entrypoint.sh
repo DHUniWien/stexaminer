@@ -31,10 +31,14 @@ echo "### Apply those changes to the database ('migrate') ###"
 python manage.py migrate    ### what is the difference to above?!
 
 # Start celery worker
-echo "######### Starting Celery worker #########"
+echo "######### Starting Celery workers #########"
 #celery -E -A idp3_async_api_djproj worker &
-celery -A idp3_async_api_djproj worker --loglevel=DEBUG &
 #celery -A idp3_async_api_djproj worker --config=settings &     ### Error: No such option: --config
+#celery -A idp3_async_api_djproj worker -B --loglevel=DEBUG &    ### -B: start the worker with embedded Beat
+celery -A idp3_async_api_djproj worker --loglevel=DEBUG &
+celery -A idp3_async_api_djproj beat --loglevel=INFO &      ### run beat as a separate process, i.e. not embedded into the worker processes
+                ### beat is needed for scheduled celery tasks;
+                ### see also CELERY_BEAT_SCHEDULE in idp3_async_api_djproj/settings.py
 
 # Start Django server
 echo "######### Starting Django server #########"

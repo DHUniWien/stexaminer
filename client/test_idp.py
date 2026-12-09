@@ -79,7 +79,8 @@ def test_always_passes():
         "findClasses_1st-request", "findClasses_2nd-request", "findClasses_NoMatchIntended"]
 )
 def test_CompareCalculatedVersusReferenceResult(app, testFileName, FirstOr2ndRequest_orNoMatch):
-    # These tests are equivalent to such reqiests:  POST http://localhost:8001/request/<command>"
+    # These tests are equivalent to such requests:  POST http://localhost:8001/request/<command>"
+    #logging.info(f"############# testFileName:\n  {testFileName}")
 
     result_dict = app.make_fixture_request(testFileName)
 
